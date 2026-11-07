@@ -1,0 +1,13 @@
+# сборка
+build/
+*.o
+*.out
+server
+
+# IDE
+.vscode/
+.idea/
+*.swp
+
+# система
+.DS_Store
