@@ -1,0 +1,13 @@
+{
+  "name": "shared-nothing-http-server",
+  "build": { "dockerfile": "../Dockerfile" },
+  "forwardPorts": [8080],
+  "customizations": {
+    "vscode": {
+      "extensions": [
+        "ms-vscode.cpptools",
+        "ms-vscode.cmake-tools"
+      ]
+    }
+  }
+}
