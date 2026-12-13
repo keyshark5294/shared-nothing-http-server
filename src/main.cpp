@@ -1,6 +1,7 @@
 #include "reactor.hpp"
 
 #include <algorithm>
+#include <atomic>
 #include <cerrno>
 #include <cstdint>
 #include <cstdlib>
@@ -8,6 +9,7 @@
 #include <iostream>
 #include <string>
 #include <thread>
+#include <vector>
 
 namespace {
 
@@ -95,14 +97,28 @@ int main(int argc, char** argv) {
         return 2;
     }
 
+    std::atomic<bool> failed{false};
+    std::vector<Reactor> reactors(opts.threads);
+    std::vector<std::thread> workers;
     try {
-        Reactor reactor;
-        reactor.open(opts.port);
-        std::cout << "listening 0.0.0.0:" << opts.port << " (one reactor)" << std::endl;
-        reactor.run();
+        for (auto& reactor : reactors) reactor.open(opts.port);
+        workers.reserve(opts.threads);
+        for (auto& reactor : reactors) {
+            workers.emplace_back([&reactor, &failed] {
+                try {
+                    reactor.run(failed);
+                } catch (const std::exception& error) {
+                    failed = true;
+                    std::cerr << error.what() << '\n';
+                }
+            });
+        }
+        std::cout << "listening 0.0.0.0:" << opts.port << " (" << opts.threads << " reactors)" << std::endl;
     } catch (const std::exception& error) {
+        failed = true;
         std::cerr << error.what() << '\n';
-        return 1;
     }
-    return 0;
+
+    for (auto& worker : workers) worker.join();
+    return failed ? 1 : 0;
 }

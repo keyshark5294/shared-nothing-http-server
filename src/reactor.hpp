@@ -1,5 +1,6 @@
 #pragma once
 
+#include <atomic>
 #include <cstdint>
 
 class Reactor {
@@ -10,7 +11,7 @@ public:
     ~Reactor();
 
     void open(std::uint16_t port);
-    void run();
+    void run(const std::atomic<bool>& stopping);
 
 private:
     int listener = -1;

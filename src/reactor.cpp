@@ -180,6 +180,7 @@ void Reactor::open(std::uint16_t port) {
     check(listener, "socket");
     int yes = 1;
     check(setsockopt(listener, SOL_SOCKET, SO_REUSEADDR, &yes, sizeof(yes)), "SO_REUSEADDR");
+    check(setsockopt(listener, SOL_SOCKET, SO_REUSEPORT, &yes, sizeof(yes)), "SO_REUSEPORT");
 
     sockaddr_in addr{};
     addr.sin_family = AF_INET;
@@ -193,16 +194,17 @@ void Reactor::open(std::uint16_t port) {
     if (!watch(poller, EPOLL_CTL_ADD, listener, EPOLLIN)) check(-1, "epoll_ctl");
 }
 
-void Reactor::run() {
+void Reactor::run(const std::atomic<bool>& stopping) {
     std::unordered_map<int, Connection> clients;
     epoll_event events[128];
-    while (true) {
-        int n = epoll_wait(poller, events, 128, -1);
+    while (!stopping) {
+        int n = epoll_wait(poller, events, 128, 100);
         if (n < 0 && errno == EINTR) continue;
         check(n, "epoll_wait");
         for (int i = 0; i < n; ++i) {
             int fd = events[i].data.fd;
             if (fd == listener) {
+                if (stopping) break;
                 int client = accept4(listener, nullptr, nullptr, SOCK_NONBLOCK | SOCK_CLOEXEC);
                 if (client < 0 && (errno == EAGAIN || errno == EINTR || errno == ECONNABORTED)) continue;
                 if (client < 0) {
