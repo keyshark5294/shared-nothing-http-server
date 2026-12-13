@@ -11,9 +11,11 @@ public:
     ~Reactor();
 
     void open(std::uint16_t port);
+    void wake();
     void run(const std::atomic<bool>& stopping);
 
 private:
     int listener = -1;
     int poller = -1;
+    int wakeFd = -1;
 };

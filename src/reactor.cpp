@@ -3,6 +3,7 @@
 
 #include <cerrno>
 #include <charconv>
+#include <chrono>
 #include <iostream>
 #include <netinet/in.h>
 #include <sstream>
@@ -11,6 +12,7 @@
 #include <string_view>
 #include <strings.h>
 #include <sys/epoll.h>
+#include <sys/eventfd.h>
 #include <sys/socket.h>
 #include <system_error>
 #include <unistd.h>
@@ -103,14 +105,14 @@ void queueResponse(Connection& client, Response response) {
     client.written = 0;
 }
 
-bool prepareResponse(Connection& client) {
+bool prepareResponse(Connection& client, bool draining) {
     Response response{};
     try {
         auto size = frameSize(client.input);
         if (!size || client.input.size() < size) return false;
         Request req = parseRequest(client.input.substr(0, size));
         client.input.erase(0, size);
-        client.closeAfterWrite = wantsClose(req);
+        client.closeAfterWrite = wantsClose(req) || (draining && client.input.empty());
         if (req.path != "/health") {
             response = {404, R"({"error":"not found"})", {}};
         } else if (req.method != "GET") {
@@ -133,19 +135,21 @@ bool watch(int poller, int operation, int fd, std::uint32_t events) {
     return epoll_ctl(poller, operation, fd, &event) == 0;
 }
 
-bool onReady(int poller, int fd, Connection& client) {
+bool onReady(int poller, Connection& client, bool draining) {
+    int fd = client.fd;
     bool reading = client.output.empty();
     if (reading) {
         char buffer[8192];
         ssize_t count = recv(fd, buffer, sizeof(buffer), 0);
-        if (count < 0 && (errno == EAGAIN || errno == EINTR)) return true;
+        if (count < 0 && errno == EINTR) return true;
+        if (count < 0 && errno == EAGAIN) return !draining || !client.input.empty();
         if (count < 0 || (count == 0 && client.input.empty())) return false;
         if (count == 0) {
             client.closeAfterWrite = true;
             queueResponse(client, {400, R"({"error":"incomplete request"})", {}});
         } else {
             client.input.append(buffer, count);
-            if (!prepareResponse(client)) return true;
+            if (!prepareResponse(client, draining)) return true;
         }
     }
     const auto& data = client.output;
@@ -156,10 +160,10 @@ bool onReady(int poller, int fd, Connection& client) {
     if (count <= 0) return false;
     client.written += count;
     if (client.written < data.size()) return watch(poller, EPOLL_CTL_MOD, fd, EPOLLOUT);
-    if (client.closeAfterWrite) return false;
+    if (client.closeAfterWrite || (draining && client.input.empty())) return false;
 
     client.output.clear();
-    bool buffered = !client.input.empty() && prepareResponse(client);
+    bool buffered = !client.input.empty() && prepareResponse(client, draining);
     if (reading && !buffered) return true;
     return watch(poller, EPOLL_CTL_MOD, fd, buffered ? EPOLLOUT : EPOLLIN);
 }
@@ -173,6 +177,7 @@ void check(int result, const char* operation) {
 Reactor::~Reactor() {
     if (listener >= 0) close(listener);
     if (poller >= 0) close(poller);
+    if (wakeFd >= 0) close(wakeFd);
 }
 
 void Reactor::open(std::uint16_t port) {
@@ -191,20 +196,55 @@ void Reactor::open(std::uint16_t port) {
 
     poller = epoll_create1(EPOLL_CLOEXEC);
     check(poller, "epoll_create1");
-    if (!watch(poller, EPOLL_CTL_ADD, listener, EPOLLIN)) check(-1, "epoll_ctl");
+    wakeFd = eventfd(0, EFD_NONBLOCK | EFD_CLOEXEC);
+    check(wakeFd, "eventfd");
+    if (!watch(poller, EPOLL_CTL_ADD, listener, EPOLLIN) ||
+        !watch(poller, EPOLL_CTL_ADD, wakeFd, EPOLLIN | EPOLLONESHOT)) {
+        check(-1, "epoll_ctl");
+    }
+}
+
+void Reactor::wake() {
+    while (eventfd_write(wakeFd, 1) < 0 && errno == EINTR) {}
 }
 
 void Reactor::run(const std::atomic<bool>& stopping) {
     std::unordered_map<int, Connection> clients;
     epoll_event events[128];
-    while (!stopping) {
-        int n = epoll_wait(poller, events, 128, 100);
+    using Clock = std::chrono::steady_clock;
+    Clock::time_point deadline;
+    bool draining = false;
+
+    while (true) {
+        if (stopping && !draining) {
+            close(listener);
+            listener = -1;
+            draining = true;
+            deadline = Clock::now() + std::chrono::seconds(5);
+            for (auto it = clients.begin(); it != clients.end();) {
+                auto& client = it->second;
+                if (client.input.empty() && client.output.empty() && !onReady(poller, client, true)) {
+                    it = clients.erase(it);
+                } else {
+                    ++it;
+                }
+            }
+        }
+
+        int timeout = -1;
+        if (draining) {
+            auto remaining = deadline - Clock::now();
+            if (clients.empty() || remaining <= Clock::duration::zero()) return;
+            timeout = static_cast<int>(std::chrono::ceil<std::chrono::milliseconds>(remaining).count());
+        }
+        int n = epoll_wait(poller, events, 128, timeout);
         if (n < 0 && errno == EINTR) continue;
         check(n, "epoll_wait");
         for (int i = 0; i < n; ++i) {
+            if (stopping && !draining) break;
             int fd = events[i].data.fd;
+            if (fd == wakeFd) continue;
             if (fd == listener) {
-                if (stopping) break;
                 int client = accept4(listener, nullptr, nullptr, SOCK_NONBLOCK | SOCK_CLOEXEC);
                 if (client < 0 && (errno == EAGAIN || errno == EINTR || errno == ECONNABORTED)) continue;
                 if (client < 0) {
@@ -219,7 +259,7 @@ void Reactor::run(const std::atomic<bool>& stopping) {
             }
             auto it = clients.find(fd);
             if (it == clients.end()) continue;
-            if ((events[i].events & EPOLLERR) || !onReady(poller, fd, it->second)) {
+            if ((events[i].events & EPOLLERR) || !onReady(poller, it->second, draining)) {
                 clients.erase(it);
             }
         }
