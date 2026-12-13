@@ -1,0 +1,44 @@
+name: Linux server checks
+on: [pull_request, workflow_dispatch]
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: Release
+            flags: "-O3 -DNDEBUG"
+          - name: ASan-UBSan
+            flags: "-fsanitize=address,undefined -g -fno-omit-frame-pointer"
+          - name: TSan
+            flags: "-fsanitize=thread -g -fno-omit-frame-pointer"
+    name: ${{ matrix.name }}
+    env:
+      TSAN_OPTIONS: halt_on_error=1
+      UBSAN_OPTIONS: halt_on_error=1
+      ASAN_OPTIONS: detect_leaks=1:halt_on_error=1
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - run: sudo apt-get update && sudo apt-get install -y nlohmann-json3-dev
+      - run: cmake -B build -DCMAKE_CXX_FLAGS="${{ matrix.flags }}"
+      - run: cmake --build build -j2
+      - run: ctest --test-dir build --output-on-failure
+      - name: Run 100,000 increments
+        shell: bash
+        run: |
+          ulimit -n 16384
+          ./build/server --port 18080 --threads 8 &
+          pid=$!
+          trap 'kill -TERM "$pid" 2>/dev/null || true' EXIT
+          curl --retry 10 --retry-connrefused --retry-delay 1 -fsS http://127.0.0.1:18080/health
+          python3 test/race.py --port 18080
+          kill -TERM "$pid"
+          wait "$pid"
+          trap - EXIT
