@@ -5,6 +5,8 @@ RUN apt-get update && apt-get install -y \
     cmake \
     gdb \
     git \
+    nlohmann-json3-dev \
+    python3 \
     && rm -rf /var/lib/apt/lists/*
 
 WORKDIR /workspace
