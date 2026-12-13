@@ -84,11 +84,23 @@ def test(port, threads, stop):
         if threads > 1:
             subprocess.run([sys.executable, str(Path(__file__).with_name("race.py")),
                             "--port", str(port), "--clients", "32", "--count", "25"], check=True)
+        # Force a partial send. A slow reader must not hold up other clients.
+        reader = http.client.HTTPConnection(*address, timeout=8)
+        reader.connect()
+        reader.sock.setsockopt(socket.SOL_SOCKET, socket.SO_RCVBUF, 65536)
+        for _ in range(5):
+            api(conn, "POST", "/items", {"name": "a" * 800000, "value": 0}, 201)
+        reader.request("GET", "/items")
+        pending = reader.getresponse()
+        assert pending.status == 200 and int(pending.getheader("Content-Length")) > 4000000
+        assert api(conn, "GET", "/health")["status"] == "ok"
         server.send_signal(stop)
         time.sleep(0.05)
         slow.sendall(b"\r\n")
         assert slow.recv(4096).startswith(b"HTTP/1.1 200")
         slow.close()
+        assert len(json.loads(pending.read())[-1]["name"]) == 800000
+        reader.close()
         assert server.wait(timeout=7) == 0
         conn.close()
     finally:
