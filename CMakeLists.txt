@@ -19,7 +19,7 @@ endif()
 add_library(http src/parser.cpp src/router.cpp src/storage.cpp)
 target_include_directories(http PUBLIC src)
 target_include_directories(http SYSTEM PRIVATE "${JSON_INCLUDE_DIR}")
-add_executable(server src/main.cpp)
+add_executable(server src/main.cpp src/reactor.cpp)
 target_link_libraries(server PRIVATE http Threads::Threads)
 
 include(CTest)
