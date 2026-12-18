@@ -90,7 +90,30 @@ void testResponseSerialization() {
     std::cout << "[OK] Response serialization\n";
 }
 
+void testStream() {
+    const std::string first = "POST /items HTTP/1.1\r\nContent-Length: 2\r\n\r\n{}";
+    const std::string second = "GET /health HTTP/1.1\r\nConnection: foo, CLOSE\r\n\r\n";
+    for (std::size_t n = 0; n < first.size(); ++n) {
+        assert(parseNext(first.substr(0, n)).status == ParseStatus::NeedMore);
+    }
+    const auto both = first + second;
+    const auto result = parseNext(both);
+    assert(result.status == ParseStatus::Complete && result.consumed == first.size());
+    assert(result.request.body == "{}" && keepAlive(result.request));
+    const auto next = parseNext(both.substr(result.consumed));
+    assert(next.request.path == "/health" && !keepAlive(next.request));
+    for (std::string header : {"Content-Length: -1", "Content-Length: 1048577",
+                               "Content-Length: 1\r\nContent-Length: 1",
+                               "Transfer-Encoding: chunked", "Bad Name: value"}) {
+        assert(parseNext("POST / HTTP/1.1\r\n" + header + "\r\n\r\n").status == ParseStatus::Error);
+    }
+    assert(serializeResponse({409, "{}", {}}, true).starts_with("HTTP/1.1 409 Conflict\r\n"));
+    assert(serializeResponse({204, "ignored", {}}).ends_with("\r\n\r\n"));
+    std::cout << "[OK] Streaming, pipelining and framing\n";
+}
+
 int main() {
+    testStream();
     testGetRequest();
     testPostRequest();
     testCaseInsensitiveHeaders();

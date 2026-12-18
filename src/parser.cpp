@@ -37,20 +37,30 @@ std::string toLower(std::string value) {
     return value;
 }
 
-} // namespace
+bool isToken(std::string_view text) {
+    return !text.empty() && std::all_of(text.begin(), text.end(), [](unsigned char ch) {
+        return std::isalnum(ch) || std::string_view("!#$%&'*+-.^_~|`").find(ch) != std::string_view::npos;
+    });
+}
 
-Request parseRequest(const std::string& raw) {
+constexpr std::size_t maxHeaders = 16 * 1024;
+constexpr std::size_t maxBody = 1024 * 1024;
+
+ParseResult parseFrame(std::string_view raw) {
     Request request;
-
-    // 1. Находим конец заголовков
-    const std::size_t headerEnd = raw.find("\r\n\r\n");
-
-    if (headerEnd == std::string::npos) {
-        throw std::runtime_error("Invalid HTTP request: headers are incomplete");
+    const auto headerEnd = raw.find("\r\n\r\n");
+    if (headerEnd == std::string_view::npos) {
+        if (raw.size() >= maxHeaders || raw.find("\n\n") != std::string_view::npos) {
+            return {ParseStatus::Error};
+        }
+        return {ParseStatus::NeedMore};
+    }
+    if (headerEnd + 4 > maxHeaders) {
+        return {ParseStatus::Error};
     }
 
     // 2. Получаем строку запроса
-    std::istringstream stream(raw.substr(0, headerEnd));
+    std::istringstream stream{std::string(raw.substr(0, headerEnd))};
 
     std::string requestLine;
 
@@ -73,7 +83,7 @@ Request parseRequest(const std::string& raw) {
         throw std::runtime_error("Invalid HTTP request line");
     }
 
-    if (version != "HTTP/1.1") {
+    if (version != "HTTP/1.1" || !isToken(request.method) || !request.path.starts_with('/')) {
         throw std::runtime_error("Unsupported HTTP version");
     }
 
@@ -91,11 +101,13 @@ Request parseRequest(const std::string& raw) {
             throw std::runtime_error("Invalid HTTP header");
         }
 
-        std::string name = toLower(trim(line.substr(0, colon)));
+        std::string name = toLower(line.substr(0, colon));
         std::string value = trim(line.substr(colon + 1));
 
-        if (name.empty()) {
-            throw std::runtime_error("Empty HTTP header name");
+        if (!isToken(name) || std::any_of(value.begin(), value.end(), [](unsigned char ch) {
+                return (ch < 32 && ch != '\t') || ch == 127;
+            })) {
+            throw std::runtime_error("Invalid HTTP header");
         }
 
         if (request.headers.count(name) != 0) {
@@ -144,17 +156,52 @@ Request parseRequest(const std::string& raw) {
     const std::size_t bodyStart = headerEnd + 4;
     const std::size_t availableBodySize = raw.size() - bodyStart;
 
-    if (availableBodySize != contentLength) {
-        throw std::runtime_error("HTTP body size does not match Content-Length");
+    if (contentLength > maxBody) {
+        return {ParseStatus::Error};
+    }
+    if (availableBodySize < contentLength) {
+        return {ParseStatus::NeedMore};
     }
 
     request.body = raw.substr(bodyStart, contentLength);
+    return {ParseStatus::Complete, std::move(request), bodyStart + contentLength};
+}
 
-    return request;
+} // namespace
+
+ParseResult parseNext(std::string_view raw) {
+    try {
+        return parseFrame(raw);
+    } catch (const std::runtime_error&) {
+        return {ParseStatus::Error};
+    }
+}
+
+Request parseRequest(const std::string& raw) {
+    auto result = parseNext(raw);
+    if (result.status != ParseStatus::Complete || result.consumed != raw.size()) {
+        throw std::runtime_error("Expected exactly one complete HTTP request");
+    }
+    return std::move(result.request);
+}
+
+bool keepAlive(const Request& request) {
+    auto it = request.headers.find("connection");
+    if (it == request.headers.end()) {
+        return true;
+    }
+    std::istringstream tokens(it->second);
+    std::string token;
+    while (std::getline(tokens, token, ',')) {
+        if (toLower(trim(token)) == "close") {
+            return false;
+        }
+    }
+    return true;
 }
 
 // Формирование HTTP-ответа
-std::string serializeResponse(const Response& response) {
+std::string serializeResponse(const Response& response, bool persistent) {
     std::ostringstream result;
 
     std::string reason;
@@ -166,6 +213,7 @@ std::string serializeResponse(const Response& response) {
         case 400: reason = "Bad Request"; break;
         case 404: reason = "Not Found"; break;
         case 405: reason = "Method Not Allowed"; break;
+        case 409: reason = "Conflict"; break;
         case 500: reason = "Internal Server Error"; break;
         default: reason = "Unknown"; break;
     }
@@ -177,7 +225,7 @@ std::string serializeResponse(const Response& response) {
     for (const auto& header : response.headers) {
         const std::string name = toLower(header.first);
 
-        if (name == "content-length" || name == "connection") {
+        if (name == "content-length" || name == "connection" || name == "content-type") {
             continue;
         }
 
@@ -185,10 +233,13 @@ std::string serializeResponse(const Response& response) {
                << header.second << "\r\n";
     }
 
-    result << "Content-Length: " << response.body.size() << "\r\n";
-    result << "Connection: close\r\n";
-    result << "\r\n";
-    result << response.body;
-
+    if (response.status != 204) {
+        result << "Content-Type: application/json\r\n";
+        result << "Content-Length: " << response.body.size() << "\r\n";
+    }
+    result << "Connection: " << (persistent ? "keep-alive" : "close") << "\r\n\r\n";
+    if (response.status != 204) {
+        result << response.body;
+    }
     return result.str();
 }
