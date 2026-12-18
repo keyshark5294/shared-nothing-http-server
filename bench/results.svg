@@ -1,0 +1,79 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1040" height="672" viewBox="0 0 1040 672">
+<rect width="1040" height="672" fill="#ffffff"/>
+<g font-family="DejaVu Sans, sans-serif" font-size="16" fill="#17344a">
+<text x="22" y="38" font-size="24">HTTP/1.1   ·   N = 9   ·   60 с на точку</text>
+<text x="22" y="78" font-size="16">Соединения</text>
+<rect x="170" y="64" width="17" height="15" fill="#18756f"/>
+<text x="195" y="78" font-size="16">100</text>
+<rect x="318" y="64" width="17" height="15" fill="#2358a1"/>
+<text x="343" y="78" font-size="16">1 000</text>
+<rect x="466" y="64" width="17" height="15" fill="#ae4d19"/>
+<text x="491" y="78" font-size="16">10 000</text>
+<text x="170" y="122" font-size="19">Тысяч ответов в секунду</text>
+<text x="22" y="190" font-size="16">A · Health</text>
+<rect x="170" y="148" width="272.16" height="17" fill="#18756f"/>
+<text x="449.16109379744836" y="162" font-size="14">370.45</text>
+<rect x="170" y="174" width="315.00" height="17" fill="#2358a1"/>
+<text x="492.0" y="188" font-size="14">428.76</text>
+<rect x="170" y="200" width="209.62" height="17" fill="#ae4d19"/>
+<text x="386.6159072367068" y="214" font-size="14">285.31</text>
+<text x="22" y="293" font-size="16">B · Чтение</text>
+<rect x="170" y="251" width="220.02" height="17" fill="#18756f"/>
+<text x="397.02402766329925" y="265" font-size="14">299.48</text>
+<rect x="170" y="277" width="248.33" height="17" fill="#2358a1"/>
+<text x="425.33095902142895" y="291" font-size="14">338.01</text>
+<rect x="170" y="303" width="195.39" height="17" fill="#ae4d19"/>
+<text x="372.39169149431916" y="317" font-size="14">265.95</text>
+<text x="22" y="396" font-size="16">C · Запись</text>
+<rect x="170" y="354" width="178.97" height="17" fill="#18756f"/>
+<text x="355.96526064487057" y="368" font-size="14">243.59</text>
+<rect x="170" y="380" width="205.65" height="17" fill="#2358a1"/>
+<text x="382.64802621912054" y="394" font-size="14">279.91</text>
+<rect x="170" y="406" width="134.59" height="17" fill="#ae4d19"/>
+<text x="311.5932159984775" y="420" font-size="14">183.20</text>
+<text x="22" y="499" font-size="16">D · Один ID</text>
+<rect x="170" y="457" width="129.30" height="17" fill="#18756f"/>
+<text x="306.29526317778095" y="471" font-size="14">175.99</text>
+<rect x="170" y="483" width="178.81" height="17" fill="#2358a1"/>
+<text x="355.8121525119893" y="497" font-size="14">243.39</text>
+<rect x="170" y="509" width="184.70" height="17" fill="#ae4d19"/>
+<text x="361.7038034237671" y="523" font-size="14">251.41</text>
+<text x="22" y="602" font-size="16">E · Смесь</text>
+<rect x="170" y="560" width="154.88" height="17" fill="#18756f"/>
+<text x="331.8762232487584" y="574" font-size="14">210.81</text>
+<rect x="170" y="586" width="188.01" height="17" fill="#2358a1"/>
+<text x="365.00576691907145" y="600" font-size="14">255.90</text>
+<rect x="170" y="612" width="141.83" height="17" fill="#ae4d19"/>
+<text x="318.82573856726833" y="626" font-size="14">193.04</text>
+<text x="610" y="122" font-size="19">Задержка p99, мс</text>
+<rect x="610" y="148" width="6.40" height="17" fill="#18756f"/>
+<text x="623.3994823284049" y="162" font-size="14">2.18</text>
+<rect x="610" y="174" width="14.58" height="17" fill="#2358a1"/>
+<text x="631.5821384678411" y="188" font-size="14">4.97</text>
+<rect x="610" y="200" width="106.00" height="17" fill="#ae4d19"/>
+<text x="723.0020576514842" y="214" font-size="14">36.14</text>
+<rect x="610" y="251" width="13.56" height="17" fill="#18756f"/>
+<text x="630.5585732374958" y="265" font-size="14">4.62</text>
+<rect x="610" y="277" width="37.04" height="17" fill="#2358a1"/>
+<text x="654.0419165021787" y="291" font-size="14">12.63</text>
+<rect x="610" y="303" width="209.03" height="17" fill="#ae4d19"/>
+<text x="826.0331365684705" y="317" font-size="14">71.27</text>
+<rect x="610" y="354" width="14.53" height="17" fill="#18756f"/>
+<text x="631.5264142862463" y="368" font-size="14">4.95</text>
+<rect x="610" y="380" width="42.99" height="17" fill="#2358a1"/>
+<text x="659.9868068228371" y="394" font-size="14">14.66</text>
+<rect x="610" y="406" width="206.39" height="17" fill="#ae4d19"/>
+<text x="823.3877043685524" y="420" font-size="14">70.37</text>
+<rect x="610" y="457" width="7.08" height="17" fill="#18756f"/>
+<text x="624.0799039141931" y="471" font-size="14">2.41</text>
+<rect x="610" y="483" width="24.46" height="17" fill="#2358a1"/>
+<text x="641.4570500167591" y="497" font-size="14">8.34</text>
+<rect x="610" y="509" width="189.73" height="17" fill="#ae4d19"/>
+<text x="806.7261740717291" y="523" font-size="14">64.69</text>
+<rect x="610" y="560" width="12.34" height="17" fill="#18756f"/>
+<text x="629.3385069457375" y="574" font-size="14">4.21</text>
+<rect x="610" y="586" width="41.09" height="17" fill="#2358a1"/>
+<text x="658.0892517969536" y="600" font-size="14">14.01</text>
+<rect x="610" y="612" width="315.00" height="17" fill="#ae4d19"/>
+<text x="932.0" y="626" font-size="14">107.40</text>
+</g></svg>

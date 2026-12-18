@@ -34,6 +34,8 @@ if(BUILD_TESTING)
     if(Python3_Interpreter_FOUND)
         add_test(NAME integration COMMAND "${Python3_EXECUTABLE}"
             "${CMAKE_CURRENT_SOURCE_DIR}/test/integration.py" $<TARGET_FILE:server>)
-        set_tests_properties(integration PROPERTIES TIMEOUT 60)
+        add_test(NAME reactor_shutdown COMMAND "${Python3_EXECUTABLE}"
+            "${CMAKE_CURRENT_SOURCE_DIR}/test/reactor_test.py" $<TARGET_FILE:server>)
+        set_tests_properties(integration reactor_shutdown PROPERTIES TIMEOUT 60)
     endif()
 endif()

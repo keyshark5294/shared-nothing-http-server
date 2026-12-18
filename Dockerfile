@@ -5,6 +5,11 @@ RUN apt-get update && apt-get install -y \
     cmake \
     gdb \
     git \
+    ca-certificates \
+    nlohmann-json3-dev \
+    python3 \
+    curl \
+    wrk \
     && rm -rf /var/lib/apt/lists/*
 
 WORKDIR /workspace

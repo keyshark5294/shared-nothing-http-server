@@ -1,0 +1,29 @@
+name: Docker smoke test
+on:
+  pull_request:
+    paths:
+      - Dockerfile
+      - .github/workflows/container.yml
+      - bench/*.lua
+      - bench/*.py
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  smoke:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - run: docker build -t server-dev .
+      - name: Build offline and run a short network check
+        run: |
+          docker run --rm --network none -v "$PWD:/source:ro" server-dev bash -euc '
+            cp -r /source/bench .
+            cmake -S /source -B build -DCMAKE_BUILD_TYPE=Release
+            cmake --build build -j2
+            ctest --test-dir build --output-on-failure
+            python3 bench/run.py --profiles AD --clients 100 --threads 2 --seconds 2
+          '
