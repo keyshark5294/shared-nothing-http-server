@@ -62,6 +62,8 @@ def test_shutdown(binary, threads, stop):
                     pass
             except ConnectionRefusedError:
                 break
+            except ConnectionResetError:
+                pass
             if time.monotonic() >= deadline:
                 raise RuntimeError("listener still active")
             time.sleep(.01)
