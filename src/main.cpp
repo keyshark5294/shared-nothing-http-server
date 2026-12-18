@@ -1,18 +1,12 @@
 #include "reactor.hpp"
 
 #include <algorithm>
-#include <atomic>
 #include <cerrno>
 #include <cstdint>
 #include <cstdlib>
-#include <csignal>
-#include <exception>
 #include <iostream>
-#include <pthread.h>
 #include <string>
-#include <system_error>
 #include <thread>
-#include <vector>
 
 namespace {
 
@@ -38,7 +32,7 @@ bool parseNumber(const std::string& text, unsigned long min, unsigned long max, 
 
 
 void printUsage(const char* prog){
-    std::cerr << "usage: " << prog << " --port <1-65535> --threads <1-1024>\n"; 
+    std::cerr << "usage: " << prog << " --port <1-65535> --threads <1-1024>\n";
 }
 
 
@@ -58,7 +52,7 @@ bool parseArgs(int argc, char** argv, Options& opts){
         }
 
         if (name != "--port" && name != "--threads"){
-            std::cerr << "unknown argument: " << arg << "\n"; 
+            std::cerr << "unknown argument: " << arg << "\n";
             return false;
         }
 
@@ -90,8 +84,7 @@ bool parseArgs(int argc, char** argv, Options& opts){
     }
     return true;
 }
-
-}
+} // namespace
 
 int main(int argc, char** argv) {
     Options opts;
@@ -99,49 +92,10 @@ int main(int argc, char** argv) {
         printUsage(argv[0]);
         return 2;
     }
-
-    sigset_t signals;
-    sigemptyset(&signals);
-    sigaddset(&signals, SIGINT);
-    sigaddset(&signals, SIGTERM);
-    int status = pthread_sigmask(SIG_BLOCK, &signals, nullptr);
-    if (status != 0) {
-        std::cerr << "pthread_sigmask: " << std::error_code(status, std::generic_category()).message() << '\n';
+    try {
+        return runServer(opts.port, opts.threads);
+    } catch (const std::exception& error) {
+        std::cerr << error.what() << '\n';
         return 1;
     }
-
-    std::atomic<bool> stopping{false};
-    std::atomic<bool> failed{false};
-    std::vector<Reactor> reactors(opts.threads);
-    std::vector<std::thread> workers;
-    try {
-        for (auto& reactor : reactors) reactor.open(opts.port);
-        workers.reserve(opts.threads);
-        for (auto& reactor : reactors) {
-            workers.emplace_back([&reactor, &stopping, &failed] {
-                try {
-                    reactor.run(stopping);
-                } catch (const std::exception& error) {
-                    failed = true;
-                    std::cerr << error.what() << '\n';
-                }
-            });
-        }
-        std::cout << "listening 0.0.0.0:" << opts.port << " (" << opts.threads << " reactors)" << std::endl;
-        const timespec interval{0, 200'000'000};
-        while (!failed) {
-            if (sigtimedwait(&signals, nullptr, &interval) >= 0) break;
-            if (errno != EAGAIN && errno != EINTR) {
-                throw std::system_error(errno, std::generic_category(), "sigtimedwait");
-            }
-        }
-    } catch (const std::exception& error) {
-        failed = true;
-        std::cerr << error.what() << '\n';
-    }
-
-    stopping = true;
-    for (std::size_t i = 0; i < workers.size(); ++i) reactors[i].wake();
-    for (auto& worker : workers) worker.join();
-    return failed ? 1 : 0;
 }

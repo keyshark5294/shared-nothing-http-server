@@ -11,3 +11,8 @@ server
 
 # система
 .DS_Store
+
+# Дополнительные сборки и архивы
+build-asan/
+build-tsan/
+Egor-Source.zip
